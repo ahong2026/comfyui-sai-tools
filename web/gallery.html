@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>SAI 图库</title>
+<style>
+  :root {
+    --card: 168px;
+    --bg: #17171b;
+    --panel: #1e1e23;
+    --panel2: #15151a;
+    --line: #2e2e36;
+    --txt: #e8e8ee;
+    --dim: #8d939b;
+    --acc: #2de6c8;
+    --danger: #e0524a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--txt);
+    font: 13px/1.5 system-ui, "Microsoft YaHei", sans-serif; overflow: hidden;
+  }
+  body { display: flex; flex-direction: column; }
+
+  /* ---- 滚动条：细、圆角、青色滑块（对齐媒体浏览器） ---- */
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(45, 230, 200, .42); border-radius: 4px;
+  }
+  *::-webkit-scrollbar-thumb:hover { background: rgba(45, 230, 200, .72); }
+  *::-webkit-scrollbar-corner { background: transparent; }
+
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row + .row { margin-top: 8px; }
+  #top { flex: none; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 14px; }
+  .lbl { color: var(--dim); font-size: 12px; white-space: nowrap; }
+  input[type=text] {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--txt);
+    padding: 7px 10px; border-radius: 6px; outline: none; font-size: 13px;
+  }
+  input[type=text]:focus { border-color: var(--acc); }
+  /* 自定义目录输入框：宽度跟着内容走，不再是一大片空白 */
+  #dir { width: 46ch; max-width: 68vw; transition: width .08s; }
+  select {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--txt);
+    padding: 7px 8px; border-radius: 6px; font-size: 13px;
+  }
+  button {
+    background: #2a2a32; border: 1px solid var(--line); color: var(--txt);
+    padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; white-space: nowrap;
+  }
+  button:hover { background: #35353f; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #08221d; font-weight: 700; }
+  button.primary:disabled { opacity: .35; cursor: not-allowed; }
+  button.danger { color: #ffb3ae; border-color: #6a3330; }
+  button.danger:hover { background: #4a2320; }
+  .chk { display: flex; align-items: center; gap: 5px; color: var(--dim); cursor: pointer; font-size: 12px; }
+  input[type=checkbox] { accent-color: var(--acc); }
+  input[type=range] { width: 120px; accent-color: var(--acc); }
+
+  /* ---- 主体 ---- */
+  #main { flex: 1; display: flex; min-height: 0; }
+  #gridWrap { flex: 1; overflow-y: auto; overflow-x: hidden; min-width: 0; }
+  #grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card), 1fr));
+    gap: 12px; padding: 14px; align-items: start;
+  }
+  .card {
+    background: #202027; border: 1px solid transparent; border-radius: 6px;
+    overflow: hidden; cursor: pointer; transition: border-color .1s, background .1s;
+  }
+  .card:hover { background: #26262e; }
+  .card.on { border-color: var(--acc); }
+  .card .box { width: 100%; aspect-ratio: 1 / 1; background: #0e0e12; overflow: hidden; }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .nm {
+    padding: 6px 7px 1px; font-size: 12px; font-weight: 600; color: #f2f2f6;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .card .sub {
+    padding: 0 7px 7px; font-size: 11px; color: #7d838b;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  body.blur .card img { filter: blur(14px); }
+  body.blur .card:hover img { filter: none; }
+
+  /* ---- 详情栏 ---- */
+  #detail {
+    flex: none; width: 392px; border-left: 1px solid var(--line);
+    background: var(--panel); overflow-y: auto; padding: 12px 14px 20px;
+  }
+  #dEmpty { color: var(--dim); text-align: center; padding: 60px 10px; font-size: 13px; }
+  #dImg {
+    width: 100%; max-height: 42vh; object-fit: contain; display: block;
+    background: #0e0e12; border-radius: 6px; cursor: zoom-in;
+  }
+  body.blur #dImg { filter: blur(18px); }
+  body.blur #dImg:hover { filter: none; }
+  #dName { margin-top: 10px; font-size: 13px; font-weight: 700; word-break: break-all; line-height: 1.4; }
+  #dSub { margin-top: 5px; font-size: 12px; color: #9aa1a9; }
+  #dPath {
+    margin-top: 4px; font-size: 11px; color: #6d737b; word-break: break-all;
+    cursor: pointer; line-height: 1.45;
+  }
+  #dPath:hover { color: var(--acc); }
+  .sect { margin-top: 14px; }
+  .sect .h { font-size: 11px; color: #6d737b; margin-bottom: 5px; letter-spacing: .04em; }
+  #dPrompt, #dNeg {
+    background: #121216; border: 1px solid #26262d; border-radius: 6px;
+    padding: 8px 10px; font-size: 12px; line-height: 1.6; color: #cfd4da;
+    max-height: 190px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  #dPrompt:empty::before, #dNeg:empty::before { content: "（无）"; color: #5c626a; }
+  .kv { display: flex; gap: 8px; font-size: 12px; padding: 2px 0; align-items: baseline; }
+  .kv .k { color: #7d838b; flex: none; width: 84px; }
+  .kv .v { color: #dfe3e8; word-break: break-all; }
+  .kv .v.mono { font-family: ui-monospace, Consolas, monospace; }
+
+  /* ---- 底栏 ---- */
+  #foot {
+    flex: none; background: var(--panel); border-top: 1px solid var(--line);
+    padding: 9px 14px; display: flex; gap: 8px; align-items: center;
+  }
+  #cnt { color: var(--dim); font-size: 12px; margin-right: auto; }
+  /* ---- 大图查看（滚轮缩放 / 拖拽平移 / 点空白关闭） ---- */
+  #lightbox {
+    position: fixed; inset: 0; z-index: 400; background: rgba(0, 0, 0, .94);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  #lightbox[hidden] { display: none; }
+  #lightbox img {
+    max-width: none; max-height: none; cursor: grab;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .6);
+    transform-origin: center center; will-change: transform;
+    user-select: none; -webkit-user-drag: none;
+  }
+  #lightbox img.dragging { cursor: grabbing; }
+  #lbHint {
+    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+    color: #9aa1a9; font-size: 12px; pointer-events: none;
+    background: rgba(0, 0, 0, .5); padding: 4px 12px; border-radius: 12px;
+    white-space: nowrap;
+  }
+  /* ---- 右键菜单 ---- */
+  #ctxMenu {
+    position: fixed; z-index: 300; min-width: 208px; background: #2a2a33;
+    border: 1px solid #3d3d48; border-radius: 8px; padding: 5px;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, .6);
+  }
+  #ctxMenu[hidden] { display: none; }
+  .ctx-item {
+    padding: 8px 12px; border-radius: 5px; font-size: 13px; color: #e2e6ea;
+    cursor: pointer; white-space: nowrap;
+  }
+  .ctx-item:hover { background: #383844; }
+  .ctx-sep { height: 1px; background: #3d3d48; margin: 4px 6px; }
+  .ctx-item.danger { color: #ff9d96; }
+  #toast {
+    position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%);
+    background: #2a2a32; border: 1px solid var(--line); padding: 9px 16px;
+    border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s;
+    pointer-events: none; z-index: 99;
+  }
+  #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="top">
+  <div class="row">
+    <span class="lbl">目录</span>
+    <select id="source">
+      <option value="output">output 输出</option>
+      <option value="input">input 输入</option>
+      <option value="temp">temp 临时</option>
+      <option value="自定义目录">自定义目录…</option>
+    </select>
+    <input type="text" id="dir" placeholder="绝对路径，例如 M:\AI\图片" style="display:none">
+    <button id="apply">应用</button>
+    <button id="refresh">刷新</button>
+    <label class="chk"><input type="checkbox" id="rec"> 含子目录</label>
+    <label class="chk"><input type="checkbox" id="blur"> 模糊</label>
+    <button id="sessionBtn" title="显示这次启动以来跑过的图，重启 ComfyUI 就清空">🕒 本次会话</button>
+    <button id="clearCache" class="danger" title="只删缩略图缓存，原图不受影响">清除缩略图缓存</button>
+  </div>
+  <div class="row">
+    <input type="text" id="q" placeholder="搜索文件名…" style="flex:1;min-width:180px">
+    <select id="date"><option value="">全部日期</option></select>
+    <select id="sort">
+      <option value="自然排序">自然排序</option>
+      <option value="最新优先">最新优先</option>
+      <option value="最旧优先">最旧优先</option>
+    </select>
+    <span class="lbl">卡片</span>
+    <input type="range" id="zoom" min="120" max="280" step="8" value="168">
+  </div>
+</div>
+
+<div id="main">
+  <div id="gridWrap">
+    <div id="grid"></div>
+    <div id="empty" style="display:none;padding:70px;text-align:center;color:#7d838b">这个目录里没有图片</div>
+  </div>
+
+  <div id="detail">
+    <div id="dEmpty">左边选一张图<br>这里显示大图和生成参数</div>
+    <div id="dBody" hidden>
+      <img id="dImg" title="点击查看大图（点空白处关闭）">
+      <div id="dName"></div>
+      <div id="dSub"></div>
+      <div id="dPath" title="点击复制路径"></div>
+
+      <div class="sect">
+        <div class="h">comment</div>
+        <div id="dPrompt"></div>
+      </div>
+      <div class="sect">
+        <div class="h">negative</div>
+        <div id="dNeg"></div>
+      </div>
+      <div class="sect" id="dParams"></div>
+    </div>
+  </div>
+</div>
+
+<div id="foot">
+  <span id="cnt">—</span>
+  <button id="applyNode" disabled title="把这张图的提示词 / 尺寸 / 种子 / 采样器 / 调度器写回画布上的 SAI 节点">应用到节点</button>
+  <button id="copyPrompt" disabled>复制提示词</button>
+  <button id="openDir" disabled>打开文件夹</button>
+  <button id="del" class="danger" disabled>删除文件</button>
+  <button id="use" class="primary" disabled>使用此图片</button>
+  <button id="close">关闭</button>
+</div>
+<div id="toast"></div>
+<div id="ctxMenu" hidden></div>
+<div id="lightbox" hidden>
+  <img id="lbImg" alt="">
+  <div id="lbHint">滚轮缩放 · 拖动平移 · 点空白关闭</div>
+</div>
+
+<script>
+const P = new URLSearchParams(location.search);
+const NODE_ID = P.get("node") || "";
+const $ = (id) => document.getElementById(id);
+const grid = $("grid");
+
+const state = {
+  source: P.get("source") || "output",
+  dir: P.get("dir") || "",
+  q: "",
+  date: "",
+  sort: "自然排序",
+  rec: false,
+  items: [],
+  picked: P.get("sel") || "",
+  shown: 0,
+  dims: {},          // path -> [w,h]
+  els: {},           // path -> {card, sub}
+  cacheBust: Date.now(),
+  metaSeq: 0,
+  meta: null,
+  isSession: false,
+  outputBase: "",
+};
+const STEP = 180;
+
+function toast(t) {
+  const el = $("toast");
+  el.textContent = t;
+  el.classList.add("on");
+  clearTimeout(el.__t);
+  el.__t = setTimeout(() => el.classList.remove("on"), 2000);
+}
+function fmtSize(n) {
+  if (!n && n !== 0) return "";
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return Math.round(n / 1024) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+function fmtTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000);
+  const p = (x) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function dateKey(ts) {
+  const d = new Date(ts * 1000);
+  const p = (x) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function subText(it, dims) {
+  const wh = dims || state.dims[it.path];
+  const bits = [];
+  if (wh) bits.push(`${wh[0]} x ${wh[1]}`);
+  if (it.size) bits.push(fmtSize(it.size));
+  return bits.join(" · ");
+}
+
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  return state.items.filter((i) => {
+    if (q && !i.name.toLowerCase().includes(q)) return false;
+    if (state.date && dateKey(i.mtime) !== state.date) return false;
+    return true;
+  });
+}
+
+function buildDateOptions() {
+  const set = new Map();
+  for (const it of state.items) {
+    const k = dateKey(it.mtime);
+    set.set(k, (set.get(k) || 0) + 1);
+  }
+  const keys = [...set.keys()].sort().reverse();
+  const sel = $("date");
+  const cur = state.date;
+  sel.innerHTML = '<option value="">全部日期</option>';
+  for (const k of keys) {
+    const o = document.createElement("option");
+    o.value = k;
+    o.textContent = `${k}（${set.get(k)}）`;
+    sel.appendChild(o);
+  }
+  sel.value = keys.includes(cur) ? cur : "";
+  state.date = sel.value;
+}
+
+function render() {
+  const list = filtered();
+  const slice = list.slice(0, state.shown);
+  grid.textContent = "";
+  state.els = {};
+  for (const it of slice) {
+    const card = document.createElement("div");
+    card.className = "card" + (it.path === state.picked ? " on" : "");
+    card.dataset.path = it.path;
+    card.onclick = () => pick(it);
+    card.ondblclick = () => { pick(it); use(); };
+    card.oncontextmenu = (ev) => {
+      state.picked = it.path;
+      markSel();
+      updateFoot();
+      pick(it);
+      showCtx(ev, it);
+    };
+
+    const box = document.createElement("div");
+    box.className = "box";
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.alt = it.name;
+    img.src = `/sai-img/thumb?w=320&v=${state.cacheBust}&p=${encodeURIComponent(it.path)}`;
+    box.appendChild(img);
+
+    const nm = document.createElement("div");
+    nm.className = "nm";
+    nm.textContent = it.name;
+    nm.title = it.name;
+
+    const sub = document.createElement("div");
+    sub.className = "sub";
+    sub.textContent = subText(it) || "—";
+
+    card.append(box, nm, sub);
+    grid.appendChild(card);
+    state.els[it.path] = { card, sub };
+  }
+  $("empty").style.display = list.length ? "none" : "block";
+  $("cnt").textContent = `${list.length} 项` + (list.length !== state.items.length ? `（共 ${state.items.length}）` : "");
+  if (state.isSession) fillSessionStats(slice);
+  else fetchDims(slice.map((i) => i.path));
+  updateFoot();
+}
+
+async function fetchDims(paths) {
+  const need = paths.filter((p) => !state.dims[p]);
+  if (!need.length) return;
+  try {
+    const r = await fetch("/sai-img/dims", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths: need }),
+    });
+    const d = await r.json();
+    Object.assign(state.dims, d.dims || {});
+    for (const [p, wh] of Object.entries(d.dims || {})) {
+      const e = state.els[p];
+      if (e) {
+        const it = state.items.find((x) => x.path === p);
+        e.sub.textContent = `${wh[0]} x ${wh[1]}` + (it && it.size ? " · " + fmtSize(it.size) : "");
+      }
+    }
+  } catch (e) { /* 静默 */ }
+}
+
+function markSel() {
+  for (const [p, e] of Object.entries(state.els)) {
+    e.card.classList.toggle("on", p === state.picked);
+  }
+}
+
+function updateFoot() {
+  const it = state.items.find((i) => i.path === state.picked);
+  $("copyPrompt").disabled = !it;
+  $("openDir").disabled = !it;
+  $("del").disabled = !it;
+  $("use").disabled = !it;
+  $("applyNode").disabled = !it || !state.meta;
+}
+
+async function pick(it) {
+  state.picked = it.path;
+  state.meta = null;
+  markSel();
+  updateFoot();
+  const seq = ++state.metaSeq;
+
+  $("dEmpty").hidden = true;
+  $("dBody").hidden = false;
+  // 详情栏直接加载原图；原文件如果已被删，退回缓存的缩略图
+  const dImg = $("dImg");
+  const thumbUrl = `/sai-img/thumb?w=900&v=${state.cacheBust}&p=${encodeURIComponent(it.path)}`;
+  dImg.onload = () => { dImg.onerror = null; };
+  dImg.onerror = () => { dImg.onerror = null; dImg.src = thumbUrl; };
+  dImg.src = "/sai-img/raw?p=" + encodeURIComponent(it.path);
+  $("dName").textContent = it.name;
+  $("dSub").textContent = [subText(it), fmtTime(it.mtime)].filter(Boolean).join(" · ") || "…";
+  $("dPath").textContent = it.path;
+  $("dPrompt").textContent = "解析中…";
+  $("dNeg").textContent = "";
+  $("dParams").textContent = "";
+
+  let d = null;
+  try {
+    d = await fetch("/sai-img/meta?p=" + encodeURIComponent(it.path)).then((r) => r.json());
+  } catch (e) {
+    d = { ok: false, error: String(e) };
+  }
+  if (seq !== state.metaSeq) return;   // 期间又点了别的图
+
+  if (!d || d.ok === false) {
+    const msg = d && d.error ? d.error : "未知错误";
+    $("dPrompt").textContent = "读不到这张图：" + msg +
+      "\n\n如果是刚重启过 ComfyUI，temp 里的图会被清掉，现在看到的是缓存里的缩略图。";
+    return;
+  }
+
+  state.meta = d;
+  updateFoot();
+
+  if (d.dims) {
+    $("dSub").textContent = `${d.dims} · ${fmtSize(d.size)} · ${fmtTime(d.mtime)}`;
+    const e = state.els[it.path];
+    if (e) e.sub.textContent = `${d.dims} · ${fmtSize(d.size)}`;
+  }
+  $("dPrompt").textContent = d.comment || "";
+  $("dNeg").textContent = d.negative || "";
+
+  const rows = [];
+  const add = (k, v, mono) => {
+    if (v === undefined || v === null || v === "") return;
+    rows.push({ k, v: String(v), mono: !!mono });
+  };
+  add("seed", d.seed, true);
+  add("steps", d.steps);
+  add("cfg", d.cfg);
+  add("sampler", d.sampler);
+  add("scheduler", d.scheduler);
+  add("denoise", d.denoise);
+  add("resolution", d.dims ? d.dims.replace(" x ", ", ") : "");
+  if (d.loras && d.loras.length) add("LoRAs", d.loras.join("\n"));
+
+  const box = $("dParams");
+  box.textContent = "";
+  if (d.note) {
+    const n = document.createElement("div");
+    n.className = "kv";
+    n.style.color = "#8d939b";
+    n.textContent = d.note;
+    box.appendChild(n);
+  }
+  for (const r of rows) {
+    const row = document.createElement("div");
+    row.className = "kv";
+    const k = document.createElement("span");
+    k.className = "k";
+    k.textContent = r.k;
+    const v = document.createElement("span");
+    v.className = "v" + (r.mono ? " mono" : "");
+    v.textContent = r.v;
+    row.append(k, v);
+    box.appendChild(row);
+  }
+}
+
+async function load() {
+  state.isSession = false;
+  syncSessionBtn();
+  $("cnt").textContent = "加载中…";
+  const qs = new URLSearchParams({
+    source: state.source,
+    dir: state.dir,
+    recursive: state.rec ? "1" : "0",
+    sort: state.sort,
+  });
+  try {
+    const r = await fetch("/sai-img/list?" + qs.toString());
+    const d = await r.json();
+    state.items = d.items || [];
+    state.shown = Math.min(STEP, state.items.length);
+    state.dims = {};
+    state.cacheBust = Date.now();
+    if (d.error) toast(d.error);
+    if (!state.items.some((i) => i.path === state.picked)) {
+      state.picked = "";
+      $("dBody").hidden = true;
+      $("dEmpty").hidden = false;
+    }
+    buildDateOptions();
+    render();
+  } catch (e) {
+    $("cnt").textContent = "加载失败";
+    toast("加载失败：" + e);
+  }
+}
+
+/* ---------------- 本次会话（临时资产） ---------------- */
+
+function syncSessionBtn() {
+  const b = $("sessionBtn");
+  b.classList.toggle("primary", state.isSession);
+  b.textContent = state.isSession ? "🕒 会话中 · 点击回到目录" : "🕒 本次会话";
+}
+
+const _bases = {};
+async function getBase(src) {
+  if (_bases[src]) return _bases[src];
+  try {
+    const d = await fetch("/sai-img/list?source=" + src).then((r) => r.json());
+    _bases[src] = d.base || "";
+  } catch (e) {
+    _bases[src] = "";
+  }
+  return _bases[src];
+}
+
+async function loadSession() {
+  $("cnt").textContent = "加载中…";
+  try {
+    const bases = {
+      output: await getBase("output"),
+      temp: await getBase("temp"),
+      input: await getBase("input"),
+    };
+    const h = await fetch("/history").then((r) => r.json());
+    const items = [];
+    const seen = new Set();
+    for (const [pid, rec] of Object.entries(h || {})) {
+      const outs = (rec && rec.outputs) || {};
+      for (const nodeId of Object.keys(outs)) {
+        const o = outs[nodeId] || {};
+        // 图片墙节点用的是自定义 key sai_images，普通保存节点是 images
+        const imgs = (o.images || []).concat(o.sai_images || []);
+        for (const im of imgs) {
+          if (!im || !im.filename) continue;
+          const kind = im.type || "output";
+          const base = bases[kind] || bases.output;
+          const sub = im.subfolder ? im.subfolder + "\\" : "";
+          const path = base ? base + "\\" + sub + im.filename : "";
+          if (!path || seen.has(path)) continue;
+          seen.add(path);
+          const md = im.metadata || {};
+          items.push({
+            name: im.filename, path, size: 0, mtime: 0,
+            pid, nodeId, type: kind,
+            w: md.width, h: md.height,
+          });
+        }
+      }
+    }
+    items.reverse();   // 最新的排前面
+    state.items = items;
+    state.isSession = true;
+    state.shown = Math.min(STEP, items.length);
+    state.dims = {};
+    for (const it of items) {
+      if (it.w && it.h) state.dims[it.path] = [it.w, it.h];
+    }
+    state.cacheBust = Date.now();
+    state.date = "";
+    $("date").innerHTML = '<option value="">全部日期</option>';
+    syncSessionBtn();
+    render();
+    toast(`本次会话 ${items.length} 张（重启 ComfyUI 后清空）`);
+  } catch (e) {
+    $("cnt").textContent = "加载失败";
+    toast("读取会话失败：" + e);
+  }
+}
+
+async function fillSessionStats(slice) {
+  const need = slice.filter((i) => !i.size).map((i) => i.path);
+  if (!need.length) return;
+  try {
+    const r = await fetch("/sai-img/stat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths: need }),
+    });
+    const d = await r.json();
+    for (const [p, s] of Object.entries(d.stats || {})) {
+      state.dims[p] = [s.w, s.h];
+      const it = state.items.find((x) => x.path === p);
+      if (it) { it.size = s.size; it.mtime = s.mtime; }
+      const e = state.els[p];
+      if (e) e.sub.textContent = `${s.w} x ${s.h} · ${fmtSize(s.size)}`;
+    }
+  } catch (e) { /* 忽略 */ }
+}
+
+/* ---------------- 右键菜单 ---------------- */
+
+function hideCtx() { $("ctxMenu").hidden = true; }
+
+/* ---- 大图查看：适应屏幕 → 滚轮缩放 → 拖拽平移 ---- */
+const lb = { scale: 1, tx: 0, ty: 0, fit: 1, dragging: false, sx: 0, sy: 0, down: null };
+
+function lbApply() {
+  const img = $("lbImg");
+  img.style.transform = `translate(${lb.tx}px, ${lb.ty}px) scale(${lb.scale})`;
+  $("lbHint").textContent = `${Math.round(lb.scale * 100)}% · 滚轮缩放 · 拖动平移 · 点空白关闭`;
+}
+
+function lbFit() {
+  const img = $("lbImg");
+  if (!img.naturalWidth) return;
+  const vw = window.innerWidth * 0.94;
+  const vh = window.innerHeight * 0.92;
+  const r = Math.min(vw / img.naturalWidth, vh / img.naturalHeight, 1);
+  img.style.width = Math.round(img.naturalWidth * r) + "px";
+  img.style.height = "auto";
+  lb.fit = r || 1;
+  lb.scale = 1;
+  lb.tx = 0;
+  lb.ty = 0;
+  lbApply();
+}
+
+function openLightbox(path) {
+  if (!path) return;
+  const img = $("lbImg");
+  lb.scale = 1; lb.tx = 0; lb.ty = 0; lb.fit = 1;
+  img.onload = lbFit;
+  img.src = "/sai-img/raw?p=" + encodeURIComponent(path);
+  $("lightbox").hidden = false;
+  lbApply();
+}
+
+function closeLightbox() {
+  $("lightbox").hidden = true;
+  $("lbImg").removeAttribute("src");
+}
+
+function closeWindow() {
+  try { window.close(); } catch (e) { /* 忽略 */ }
+  setTimeout(() => {
+    if (!window.closed) toast("浏览器不允许脚本关窗，按 Ctrl+W 关闭");
+  }, 220);
+}
+
+function showCtx(ev, it) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const m = $("ctxMenu");
+  m.textContent = "";
+  const add = (label, fn, cls) => {
+    const d = document.createElement("div");
+    d.className = "ctx-item" + (cls ? " " + cls : "");
+    d.textContent = label;
+    d.onclick = () => { hideCtx(); fn(); };
+    m.appendChild(d);
+  };
+  const sep = () => {
+    const d = document.createElement("div");
+    d.className = "ctx-sep";
+    m.appendChild(d);
+  };
+
+  add("👁  查看资产", () => openLightbox(it.path));
+  add("➕  作为节点插入到工作流", () => insertNode(it));
+  add("⬇  下载", () => downloadFile(it));
+  add("📄  导出工作流", () => exportWorkflow(it));
+  if (it.pid) {
+    add("🆔  复制任务ID", async () => {
+      try { await navigator.clipboard.writeText(it.pid); toast("任务ID已复制：" + it.pid); }
+      catch (e) { toast("复制失败"); }
+    });
+  }
+  sep();
+  add("🗑  删除", () => removeItem(it), "danger");
+
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  let x = ev.clientX;
+  let y = ev.clientY;
+  if (x + r.width > window.innerWidth - 8) x = window.innerWidth - r.width - 8;
+  if (y + r.height > window.innerHeight - 8) y = window.innerHeight - r.height - 8;
+  m.style.left = Math.max(4, x) + "px";
+  m.style.top = Math.max(4, y) + "px";
+}
+
+async function insertNode(it) {
+  if (!window.opener || window.opener.closed) {
+    toast("找不到画布窗口，请从节点的「打开图库」进入");
+    return;
+  }
+  try {
+    // LoadImage 只认 input 目录里的文件名，先复制进去
+    const d = await fetch("/sai-img/to-input", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: it.path }),
+    }).then((r) => r.json());
+    if (!d.ok) { toast("复制到 input 失败：" + (d.error || "")); return; }
+    window.opener.postMessage({ type: "sai-insert-node", data: { name: d.name } }, "*");
+    toast("已插入：" + d.name);
+    try { window.opener.focus(); } catch (e) { /* 忽略 */ }
+  } catch (e) {
+    toast("插入失败：" + e);
+  }
+}
+
+function downloadFile(it) {
+  const a = document.createElement("a");
+  a.href = "/sai-img/raw?p=" + encodeURIComponent(it.path) + "&dl=1";
+  a.download = it.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function exportWorkflow(it) {
+  try {
+    const d = await fetch("/sai-img/workflow?p=" + encodeURIComponent(it.path)).then((r) => r.json());
+    if (!d.ok) { toast(d.error || "这张图没有工作流"); return; }
+    const blob = new Blob([JSON.stringify(d.workflow, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = it.name.replace(/\.[^.]+$/, "") + "_workflow.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast("工作流已导出");
+  } catch (e) {
+    toast("导出失败：" + e);
+  }
+}
+
+async function removeItem(target) {
+  const it = target || state.items.find((i) => i.path === state.picked);
+  if (!it) return;
+  if (!it.path) return;
+  try {
+    const r = await fetch("/sai-img/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: it.path }),
+    });
+    const d = await r.json();
+    if (!d.ok) { toast("删除失败：" + (d.error || "")); return; }
+    state.items = state.items.filter((x) => x.path !== it.path);
+    state.picked = "";
+    $("dBody").hidden = true;
+    $("dEmpty").hidden = false;
+    buildDateOptions();
+    render();
+    toast(d.how === "recycled" ? "已移到回收站" : "已删除");
+  } catch (e) {
+    toast("删除失败：" + e);
+  }
+}
+
+function use() {
+  const it = state.items.find((i) => i.path === state.picked);
+  if (!it) return;
+  if (window.opener && !window.opener.closed) {
+    window.opener.postMessage({
+      type: "sai-pick", nodeId: NODE_ID, path: it.path, name: it.name,
+      source: state.source, dir: state.dir,
+    }, "*");
+  }
+  window.close();
+}
+
+async function openFolder() {
+  const it = state.items.find((i) => i.path === state.picked);
+  if (!it) return;
+  try {
+    await fetch("/sai-img/reveal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: it.path }),
+    });
+  } catch (e) { toast("打开失败"); }
+}
+
+async function copyPrompt() {
+  const it = state.items.find((i) => i.path === state.picked);
+  if (!it) return;
+  try {
+    const d = await fetch("/sai-img/meta?p=" + encodeURIComponent(it.path)).then((r) => r.json());
+    const text = (d && d.comment) || "";
+    if (!text) { toast("这张图没有提示词"); return; }
+    await navigator.clipboard.writeText(text);
+    toast("提示词已复制");
+  } catch (e) {
+    toast("复制失败：" + e);
+  }
+}
+
+function applyToNode() {
+  const m = state.meta;
+  if (!m) return;
+  const it = state.items.find((i) => i.path === state.picked);
+  const wh = String(m.dims || "").split(" x ");
+  const payload = {
+    prompt: m.comment || "",
+    negative: m.negative || "",
+    width: wh[0] ? Number(wh[0]) : 0,
+    height: wh[1] ? Number(wh[1]) : 0,
+    seed: m.seed ? Number(m.seed) : 0,
+    sampler: m.sampler || "",
+    scheduler: m.scheduler || "",
+    name: it ? it.name : "",
+  };
+  if (!window.opener || window.opener.closed) {
+    toast("找不到 ComfyUI 窗口，请从节点按钮打开图库");
+    return;
+  }
+  window.opener.postMessage({ type: "sai-apply", data: payload }, "*");
+  toast("已发送到画布，正在关闭…");
+  try { window.opener.focus(); } catch (e) { /* 忽略 */ }
+  setTimeout(closeWindow, 480);   // 应用到节点后直接把图库关掉
+}
+
+async function clearCache() {
+  if (!confirm("清空缩略图缓存？\n\n只删 .thumbcache 里的缩略图文件，原图完全不受影响。\n下次打开会重新生成（第一次会慢一点）。")) return;
+  try {
+    const r = await fetch("/sai-img/clear-cache", { method: "POST" });
+    const d = await r.json();
+    if (!d.ok) { toast("失败：" + (d.error || "")); return; }
+    state.cacheBust = Date.now();
+    state.dims = {};
+    toast(`已清理 ${d.files} 个缓存文件，释放 ${fmtSize(d.freed)}` + (d.failed ? `，${d.failed} 个占用中跳过` : ""));
+    render();
+  } catch (e) {
+    toast("失败：" + e);
+  }
+}
+
+/* 路径框按内容宽度自适应（中文算 2 个字宽） */
+function fitDirWidth() {
+  const el = $("dir");
+  if (!el) return;
+  let n = 0;
+  for (const ch of String(el.value || "")) {
+    n += /[\u2E80-\u9FFF\uFF00-\uFFEF]/.test(ch) ? 2 : 1;
+  }
+  el.style.width = Math.min(96, Math.max(26, n + 4)) + "ch";
+}
+$("dir").addEventListener("input", fitDirWidth);
+
+/* ---- 绑定 ---- */
+$("source").value = state.source;
+$("dir").value = state.dir;
+fitDirWidth();
+if (state.source === "自定义目录") $("dir").style.display = "";
+$("source").onchange = () => {
+  state.source = $("source").value;
+  $("dir").style.display = state.source === "自定义目录" ? "" : "none";
+  // 换目录直接重新加载；自定义目录要等填完路径再点「应用」
+  if (state.source !== "自定义目录") {
+    state.dir = "";
+    load();
+  }
+};
+$("apply").onclick = () => {
+  state.dir = $("dir").value.trim();
+  state.source = $("source").value;
+  load();
+};
+$("refresh").onclick = load;
+$("rec").onchange = () => { state.rec = $("rec").checked; load(); };
+$("blur").onchange = () => document.body.classList.toggle("blur", $("blur").checked);
+$("sort").onchange = () => { state.sort = $("sort").value; load(); };
+$("q").oninput = () => { state.q = $("q").value; state.shown = STEP; render(); };
+$("date").onchange = () => { state.date = $("date").value; state.shown = STEP; render(); };
+$("zoom").oninput = () => {
+  document.documentElement.style.setProperty("--card", $("zoom").value + "px");
+};
+$("use").onclick = use;
+$("del").onclick = () => removeItem();
+$("sessionBtn").onclick = () => { if (state.isSession) load(); else loadSession(); };
+$("openDir").onclick = openFolder;
+$("copyPrompt").onclick = copyPrompt;
+$("applyNode").onclick = applyToNode;
+$("clearCache").onclick = clearCache;
+$("close").onclick = () => window.close();
+$("dImg").onclick = () => {
+  const it = state.items.find((i) => i.path === state.picked);
+  if (it) openLightbox(it.path);
+};
+$("dPath").onclick = async () => {
+  const it = state.items.find((i) => i.path === state.picked);
+  if (!it) return;
+  try { await navigator.clipboard.writeText(it.path); toast("路径已复制"); }
+  catch (e) { toast("复制失败"); }
+};
+
+$("gridWrap").addEventListener("scroll", () => {
+  hideCtx();
+  const w = $("gridWrap");
+  if (w.scrollTop + w.clientHeight >= w.scrollHeight - 400) {
+    const total = filtered().length;
+    if (state.shown < total) {
+      state.shown = Math.min(state.shown + STEP, total);
+      render();
+    }
+  }
+});
+
+document.addEventListener("mousedown", (e) => {
+  const m = $("ctxMenu");
+  if (m.hidden) return;
+  if (!m.contains(e.target)) hideCtx();
+});
+// 列表里前后翻一张（大图和详情栏共用）
+function stepImage(dir) {
+  const list = state.items;
+  if (!list.length) return;
+  let idx = list.findIndex((x) => x.path === state.picked);
+  if (idx < 0) idx = 0;
+  const n = list[(idx + dir + list.length) % list.length];
+  state.picked = n.path;
+  pick(n);
+  if (!$("lightbox").hidden) openLightbox(n.path);
+}
+
+// 删掉当前选中，删完自动跳到相邻那张
+async function deletePicked() {
+  const it = state.items.find((x) => x.path === state.picked);
+  if (!it) return;
+  const idx = state.items.indexOf(it);
+  await removeItem(it);
+  if (!state.items.length) { closeLightbox(); return; }
+  const n = state.items[Math.min(idx, state.items.length - 1)];
+  state.picked = n.path;
+  pick(n);
+  if (!$("lightbox").hidden) openLightbox(n.path);
+}
+
+document.addEventListener("keydown", (e) => {
+  const tag = ((e.target && e.target.tagName) || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+  if (e.key === "Escape") {
+    // 优先级：先关大图 → 再关右键菜单 → 都没有就直接关窗口
+    if (!$("lightbox").hidden) { closeLightbox(); return; }
+    if (!$("ctxMenu").hidden) { hideCtx(); return; }
+    closeWindow();
+    return;
+  }
+
+  // 大图打开时：← → 切上一张 / 下一张
+  if (!$("lightbox").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    e.preventDefault();
+    stepImage(e.key === "ArrowLeft" ? -1 : 1);
+    return;
+  }
+
+  // Delete：直接进回收站，不弹确认
+  if (e.key === "Delete" && state.picked) {
+    e.preventDefault();
+    deletePicked();
+  }
+});
+window.addEventListener("blur", hideCtx);
+
+/* ---- 大图交互 ---- */
+const lbEl = $("lightbox");
+
+lbEl.addEventListener("wheel", (e) => {
+  if (lbEl.hidden) return;
+  e.preventDefault();
+  const step = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+  const next = Math.min(8, Math.max(0.15, lb.scale * step));
+  if (next === lb.scale) return;
+  // 以鼠标位置为缩放中心
+  const cx = e.clientX - window.innerWidth / 2 - lb.tx;
+  const cy = e.clientY - window.innerHeight / 2 - lb.ty;
+  const k = next / lb.scale;
+  lb.tx -= cx * (k - 1);
+  lb.ty -= cy * (k - 1);
+  lb.scale = next;
+  lbApply();
+}, { passive: false });
+
+$("lbImg").addEventListener("mousedown", (e) => {
+  lb.down = [e.clientX, e.clientY];
+  // 任何缩放级别都能拖（缩小时也能平移位置）
+  lb.dragging = true;
+  lb.sx = e.clientX - lb.tx;
+  lb.sy = e.clientY - lb.ty;
+  $("lbImg").classList.add("dragging");
+  e.preventDefault();
+});
+
+window.addEventListener("mousemove", (e) => {
+  if (!lb.dragging) return;
+  lb.tx = e.clientX - lb.sx;
+  lb.ty = e.clientY - lb.sy;
+  lbApply();
+});
+
+window.addEventListener("mouseup", () => {
+  if (!lb.dragging) return;
+  lb.dragging = false;
+  $("lbImg").classList.remove("dragging");
+});
+
+// 双击在「适应屏幕」和「100% 原尺寸」之间切换；单击只用于拖拽，避免拖完误触发
+$("lbImg").ondblclick = (e) => {
+  e.stopPropagation();
+  if (lb.scale > 1.02) {
+    lb.scale = 1;
+    lb.tx = 0;
+    lb.ty = 0;
+  } else {
+    lb.scale = 1 / (lb.fit || 1);
+  }
+  lbApply();
+};
+
+// 点空白处关闭
+lbEl.onclick = (e) => {
+  if (e.target.id === "lightbox") closeLightbox();
+};
+
+load();
+</script>
+</body>
+</html>
