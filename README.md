@@ -209,7 +209,7 @@ comfyui-sai-tools/
 ├─ extract.py         提示词解析
 ├─ quick_nodes.py     其余 11 个节点
 ├─ web/
-│  ├─ sai.js          画布绘制、快捷键、密码按钮
+│  ├─ sai.js          画布绘制、快捷键
 │  ├─ gallery.html    图库窗口
 │  └─ wall.js         图片墙绘制
 ├─ .thumbcache/       缩略图缓存（自动生成，可删）

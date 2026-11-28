@@ -26,31 +26,25 @@ function stateOf(node) {
   return node.properties.saiGroups;
 }
 
-function isLocked(node) {
-  return !!(node.properties && node.properties.saiLocked);
+// 过滤开关：只显示开着的组，屏蔽的组隐藏
+function onlyEnabled(node) {
+  return !!(node.properties && node.properties.saiOnlyEnabled);
 }
 
 function targetMode(node) {
   return node.type === "SAIGroupBypass" ? 4 : 2;
 }
 
-// 锁定也按画布顺序排，已删的排最后
+// 按画布顺序排；开启过滤时只留下开关打开的组
 function visibleGroups(node) {
   const st = stateOf(node);
-  const alive = groupsOf();
-  if (isLocked(node)) {
-    const pos = new Map(alive.map((g, i) => [g.title, i]));
-    return Object.keys(st)
-      .map((t) => ({ title: t, missing: !pos.has(t), order: pos.has(t) ? pos.get(t) : 99999 }))
-      .sort((a, b) => a.order - b.order)
-      .map((x) => ({ title: x.title, missing: x.missing }));
-  }
-  return alive.map((g) => ({ title: g.title, missing: false }));
+  const list = groupsOf().map((g) => ({ title: g.title, missing: false }));
+  if (!onlyEnabled(node)) return list;
+  return list.filter((g) => st[g.title] !== false);
 }
 
 function syncState(node) {
   const st = stateOf(node);
-  if (isLocked(node)) return st;
   const list = groupsOf();
   for (const g of list) {
     if (!(g.title in st)) st[g.title] = true;
@@ -78,7 +72,10 @@ function layoutOf(node) {
 }
 
 function fitSize(node) {
-  node.setSize([Math.max(300, node.size[0]), TITLE_H + layoutOf(node).contentH]);
+  const need = TITLE_H + layoutOf(node).contentH;
+  if (Math.abs(node.size[1] - need) > 1) {
+    node.setSize([Math.max(300, node.size[0]), need]);
+  }
 }
 
 // 按节点中心点是否落在组的矩形里找成员
@@ -111,8 +108,8 @@ function applyGroup(node, title, on) {
 
 function applyAll(node) {
   const st = stateOf(node);
-  for (const g of visibleGroups(node)) {
-    if (g.missing) continue;
+  // 必须遍历所有组（含被过滤隐藏的屏蔽组），否则它们不会被设为屏蔽
+  for (const g of groupsOf()) {
     applyGroup(node, g.title, st[g.title] !== false);
   }
 }
@@ -165,13 +162,16 @@ function box(ctx, r, label, accent, fontSize) {
 
 function draw(node, ctx) {
   const st = stateOf(node);
+  syncState(node);                       // 组增删后自动同步，行数才准
+  fitSize(node);                         // 高度实时跟随可见行数，防止文字跑出边框
   const L = layoutOf(node);
   const w = node.size[0];
 
   ctx.save();
   ctx.textBaseline = "middle";
 
-  box(ctx, L.lock, isLocked(node) ? "已锁定 ✓" : "设置到组", isLocked(node), 12);
+  const filterOn = onlyEnabled(node);
+  box(ctx, L.lock, filterOn ? "只看开启的组 ✓" : "只看开启的组", filterOn, 12);
   box(ctx, L.name, (node.properties && node.properties.saiName) || "自定义命名", false, 12);
   box(ctx, L.flush, "↻ 刷新组", false, 12);
   box(ctx, L.run, "运 行", true, 15);
@@ -232,19 +232,8 @@ function draw(node, ctx) {
 
 /* ---------------- 点击 ---------------- */
 
-// 两种坐标系都试一次，哪个命中就记住
-function hitY(node, py, top, h) {
-  if (node.__saiCoord === "content") return py >= top && py <= top + h;
-  if (node.__saiCoord === "node") {
-    const v = py - TITLE_H;
-    return v >= top && v <= top + h;
-  }
-  if (py >= top && py <= top + h) { node.__saiCoord = "content"; return true; }
-  const v = py - TITLE_H;
-  if (v >= top && v <= top + h) { node.__saiCoord = "node"; return true; }
-  return false;
-}
-
+// 点击坐标统一用内容坐标（与绘制同一坐标系），不做任何缓存猜测。
+// 旧版用 __saiCoord 缓存坐标系，新开工作流时节点复用会带上错误缓存 → 点击错位。
 function inRect(r, px, py) {
   return px >= r[0] && px <= r[0] + r[2] && py >= r[1] && py <= r[1] + r[3];
 }
@@ -300,14 +289,14 @@ app.registerExtension({
       const py = pos[1];
       const L = layoutOf(this);
 
-      if (inRect(L.lock, px, py) && hitY(this, py, L.lock[1], L.lock[3])) {
+      if (inRect(L.lock, px, py)) {
         if (!this.properties) this.properties = {};
-        this.properties.saiLocked = !isLocked(this);
+        this.properties.saiOnlyEnabled = !onlyEnabled(this);
         rebuild(this);
         return true;
       }
 
-      if (inRect(L.name, px, py) && hitY(this, py, L.name[1], L.name[3])) {
+      if (inRect(L.name, px, py)) {
         const cur = (this.properties && this.properties.saiName) || "";
         const nv = window.prompt("给这个组合起个名字（留空恢复默认）", cur);
         if (nv === null) return true;
@@ -319,12 +308,12 @@ app.registerExtension({
         return true;
       }
 
-      if (inRect(L.flush, px, py) && hitY(this, py, L.flush[1], L.flush[3])) {
+      if (inRect(L.flush, px, py)) {
         refresh(this);
         return true;
       }
 
-      if (inRect(L.run, px, py) && hitY(this, py, L.run[1], L.run[3])) {
+      if (inRect(L.run, px, py)) {
         applyAll(this);
         setTimeout(() => {
           try { app.queuePrompt(0, 1); } catch (err) { /* 忽略 */ }
@@ -335,7 +324,7 @@ app.registerExtension({
       // 组行：左半切开关，右侧箭头定位
       let y = L.rowsStart;
       for (const g of L.rows) {
-        if (hitY(this, py, y, ROW_H - 4)) {
+        if (py >= y && py <= y + ROW_H - 4) {
           const arrowX = w - PAD - ARROW_W;
           if (px >= arrowX) {
             focusGroup(g.title);        // 点箭头 → 飞过去
